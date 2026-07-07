@@ -1,0 +1,162 @@
+
+networks:
+  default:
+    name: care
+
+services:
+  db:
+    image: postgres:alpine
+    restart: unless-stopped
+    env_file:
+      - ./docker/.prebuilt.env
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ${BACKUP_DIR:-./care-backups}:/backups
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      retries: 5
+      start_period: 10s
+      timeout: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      retries: 5
+      start_period: 10s
+      timeout: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+      AWS_DEFAULT_REGION: ap-south-1
+    volumes:
+      - "./care/media/minio:/data"
+      - "./docker/minio/init-script.sh:/init-script.sh:ro"
+      - "./docker/minio/entrypoint.sh:/entrypoint.sh:ro"
+    ports:
+      - "9100:9000"  # S3 API
+      - "9001:9001"  # Web Console
+    entrypoint: ["/entrypoint.sh"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/ready"]
+      interval: 10s
+      retries: 5
+      start_period: 10s
+      timeout: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  backend:
+    image: care_local
+    build:
+      context: .
+      dockerfile: docker/dev.Dockerfile
+      args:
+        ADDITIONAL_PLUGS: ${ADDITIONAL_PLUGS:-}
+    env_file:
+      - ./docker/.local.env
+    volumes:
+      - .:/app
+      - /root/UOM/care_v2/dashboard_plug/analytics_plug:/analytics_plug
+      - ../care_scribe:/care_scribe
+    entrypoint: ["bash", "scripts/start-dev.sh"]
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9876:9876"
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    environment:
+      ADDITIONAL_PLUGS: '[{"name":"analytics","package_name":"analytics"}]'
+      GUNICORN_WORKERS: 1
+      GUNICORN_TIMEOUT: 120
+    depends_on:
+      db:
+        condition: service_started
+      redis:
+        condition: service_started
+      celery:
+        condition: service_healthy
+
+  celery:
+    image: care_local
+    env_file:
+      - ./docker/.local.env
+    entrypoint: ["bash", "scripts/celery-dev.sh"]
+    environment:
+      ADDITIONAL_PLUGS: '[{"name":"analytics","package_name":"analytics"}]'
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    depends_on:
+      - db
+      - redis
+    volumes:
+      - .:/app
+      - /root/UOM/care_v2/dashboard_plug/analytics_plug:/analytics_plug
+      - ../care_scribe:/care_scribe
+
+  metabase-db:
+    image: postgres:alpine
+    environment:
+      - POSTGRES_DB=metabase
+      - POSTGRES_USER=metabase
+      - POSTGRES_PASSWORD=metabase_password
+    volumes:
+      - metabase-data:/var/lib/postgresql/data
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  metabase:
+    image: metabase/metabase:latest
+    ports:
+      - "3000:3000"
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_DBNAME: metabase
+      MB_DB_PORT: 5432
+      MB_DB_USER: metabase
+      MB_DB_PASS: metabase_password
+      MB_DB_HOST: metabase-db
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+    depends_on:
+      - metabase-db
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+volumes:
+  postgres-data:
+  redis-data:
+  metabase-data:

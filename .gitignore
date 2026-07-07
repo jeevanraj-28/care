@@ -1,0 +1,59 @@
+# ===========================
+# Dependencies (reinstall locally)
+# ===========================
+node_modules/
+.venv/
+venv/
+care/venv/
+
+# ===========================
+# Python cache
+# ===========================
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+*.egg-info/
+celerybeat-schedule
+celerybeat-schedule-shm
+celerybeat-schedule-wal
+
+# ===========================
+# Logs
+# ===========================
+*.log
+vite.log
+logs/
+
+# ===========================
+# Build outputs
+# ===========================
+dist/
+build/
+staticfiles/
+care/staticfiles/
+
+# ===========================
+# OS files
+# ===========================
+.DS_Store
+Thumbs.db
+
+# ===========================
+# IDE
+# ===========================
+.idea/
+.vscode/
+
+# ===========================
+# Docker local data (not code)
+# ===========================
+care/data/
+
+# ===========================
+# Secret env files — download separately via scp
+# ===========================
+care/docker/.local.env
+care/docker/.prebuilt.env
+care_fe/.env.local
