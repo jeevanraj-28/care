@@ -1,0 +1,3 @@
+# Metabase source copied in for the analytics dashboard: third-party code,
+# excluded from GitHub language stats.
+dashboard_plug/metabase/** linguist-vendored
